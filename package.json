@@ -1,14 +1,20 @@
 {
   "name": "caterpro-server",
   "version": "1.0.0",
+  "description": "CaterPro - Catering Service Management Platform Backend",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "dev": "nodemon index.js"
   },
-  "keywords": [],
+  "keywords": [
+    "caterpro",
+    "catering",
+    "express",
+    "mongodb"
+  ],
   "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "@google/genai": "^3.11.1",
     "better-auth": "^1.7.30",
@@ -18,5 +24,8 @@
     "jose": "^6.3.1",
     "mongoose": "^9.13.6",
     "stripe": "^23.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
   }
 }
