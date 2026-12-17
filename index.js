@@ -13,6 +13,7 @@ import verifyRole from "./middlewares/verifyRole.js";
 
 import categoryRoutes from "./routes/categoryRoutes.js";
 import packageRoutes from "./routes/packageRoutes.js";
+import bookingRoutes from "./routes/bookingRoutes.js";
 
 const app = express();
 
@@ -43,6 +44,7 @@ app.get("/", (req, res) => {
 // Category Routes
 app.use("/api/categories", categoryRoutes);
 app.use("/api/packages", packageRoutes);
+app.use("/api/bookings", bookingRoutes);
 
 
 // Protected API Test
