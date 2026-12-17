@@ -14,10 +14,12 @@ import verifyRole from "./middlewares/verifyRole.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import packageRoutes from "./routes/packageRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
+
+import { stripeWebhook } from "./controllers/paymentController.js";
 
 const app = express();
 
-// CORS Configuration
 app.use(
   cors({
     origin: process.env.CLIENT_URL,
@@ -25,15 +27,18 @@ app.use(
   })
 );
 
-// Better Auth Handler
-// Must be before express.json()
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhook
+);
+
+// ========================================
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
-// Body Parser
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Root API
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -41,13 +46,12 @@ app.get("/", (req, res) => {
   });
 });
 
-// Category Routes
 app.use("/api/categories", categoryRoutes);
 app.use("/api/packages", packageRoutes);
 app.use("/api/bookings", bookingRoutes);
+app.use("/api/payments", paymentRoutes);
 
 
-// Protected API Test
 app.get("/api/test-protected", verifyToken, (req, res) => {
   res.status(200).json({
     success: true,
@@ -56,7 +60,6 @@ app.get("/api/test-protected", verifyToken, (req, res) => {
   });
 });
 
-// Admin API Test
 app.get(
   "/api/test-admin",
   verifyToken,
@@ -69,7 +72,7 @@ app.get(
   }
 );
 
-// 404 Handler
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -77,7 +80,6 @@ app.use((req, res) => {
   });
 });
 
-// Global Error Handler
 app.use((err, req, res, next) => {
   console.error("Server Error:", err);
 
@@ -87,10 +89,8 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Server Configuration
 const PORT = process.env.PORT || 5000;
 
-// Start Server
 const startServer = async () => {
   try {
     await connectDB();
