@@ -11,8 +11,12 @@ import { auth } from "./auth.js";
 import verifyToken from "./middlewares/verifyToken.js";
 import verifyRole from "./middlewares/verifyRole.js";
 
+import categoryRoutes from "./routes/categoryRoutes.js";
+import packageRoutes from "./routes/packageRoutes.js";
+
 const app = express();
 
+// CORS Configuration
 app.use(
   cors({
     origin: process.env.CLIENT_URL,
@@ -20,12 +24,15 @@ app.use(
   })
 );
 
-// Better Auth handler must come before express.json()
+// Better Auth Handler
+// Must be before express.json()
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
+// Body Parser
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+// Root API
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -33,8 +40,12 @@ app.get("/", (req, res) => {
   });
 });
 
+// Category Routes
+app.use("/api/categories", categoryRoutes);
+app.use("/api/packages", packageRoutes);
 
 
+// Protected API Test
 app.get("/api/test-protected", verifyToken, (req, res) => {
   res.status(200).json({
     success: true,
@@ -43,6 +54,7 @@ app.get("/api/test-protected", verifyToken, (req, res) => {
   });
 });
 
+// Admin API Test
 app.get(
   "/api/test-admin",
   verifyToken,
@@ -55,9 +67,28 @@ app.get(
   }
 );
 
+// 404 Handler
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route not found: ${req.originalUrl}`,
+  });
+});
 
+// Global Error Handler
+app.use((err, req, res, next) => {
+  console.error("Server Error:", err);
+
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || "Internal Server Error",
+  });
+});
+
+// Server Configuration
 const PORT = process.env.PORT || 5000;
 
+// Start Server
 const startServer = async () => {
   try {
     await connectDB();
@@ -73,5 +104,3 @@ const startServer = async () => {
 };
 
 startServer();
-
-

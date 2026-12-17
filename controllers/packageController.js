@@ -1,0 +1,399 @@
+import mongoose from "mongoose";
+import Package from "../models/Package.js";
+import Category from "../models/Category.js";
+
+// Get All Packages
+export const getPackages = async (req, res) => {
+  try {
+    const {
+      search,
+      category,
+      minPrice,
+      maxPrice,
+      sort,
+      page = 1,
+      limit = 9,
+    } = req.query;
+
+    const query = { isAvailable: true };
+
+    if (search) {
+      query.name = { $regex: search, $options: "i" };
+    }
+
+    if (category) {
+      if (!mongoose.Types.ObjectId.isValid(category)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid category ID",
+        });
+      }
+
+      query.category = category;
+    }
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      query.pricePerPerson = {};
+
+      if (minPrice !== undefined) {
+        query.pricePerPerson.$gte = Number(minPrice);
+      }
+
+      if (maxPrice !== undefined) {
+        query.pricePerPerson.$lte = Number(maxPrice);
+      }
+    }
+
+    const currentPage = Math.max(1, Number(page));
+    const pageLimit = Math.min(50, Math.max(1, Number(limit)));
+
+    const sortOption =
+      sort === "low-to-high"
+        ? { pricePerPerson: 1 }
+        : sort === "high-to-low"
+          ? { pricePerPerson: -1 }
+          : { createdAt: -1 };
+
+    const totalPackages = await Package.countDocuments(query);
+
+    const packages = await Package.find(query)
+      .populate("category", "name slug")
+      .sort(sortOption)
+      .skip((currentPage - 1) * pageLimit)
+      .limit(pageLimit);
+
+    res.status(200).json({
+      success: true,
+      totalPackages,
+      totalPages: Math.ceil(totalPackages / pageLimit),
+      currentPage,
+      packages,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Get Single Package
+export const getPackageById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid package ID",
+      });
+    }
+
+    const packageData = await Package.findOne({
+      _id: id,
+      isAvailable: true,
+    }).populate("category", "name slug");
+
+    if (!packageData) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      package: packageData,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Create Package (Manager Only)
+export const createPackage = async (req, res) => {
+  try {
+    const {
+      name,
+      slug,
+      description,
+      image,
+      category,
+      pricePerPerson,
+      minGuests,
+      maxGuests,
+      menuItems,
+      businessName,
+    } = req.body;
+
+    if (
+      !name ||
+      !slug ||
+      !description ||
+      !image ||
+      !category ||
+      !pricePerPerson ||
+      !minGuests
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide all required package fields",
+      });
+    }
+
+    if (
+      !mongoose.Types.ObjectId.isValid(category) ||
+      !(await Category.exists({ _id: category, isActive: true }))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or inactive category",
+      });
+    }
+
+    const parsedPrice = Number(pricePerPerson);
+    const parsedMinGuests = Number(minGuests);
+    const parsedMaxGuests =
+      maxGuests === undefined || maxGuests === ""
+        ? undefined
+        : Number(maxGuests);
+
+    if (
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice <= 0 ||
+      !Number.isInteger(parsedMinGuests) ||
+      parsedMinGuests < 1 ||
+      (parsedMaxGuests !== undefined &&
+        (!Number.isInteger(parsedMaxGuests) ||
+          parsedMaxGuests < parsedMinGuests))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid price or guest count",
+      });
+    }
+
+    const existingPackage = await Package.findOne({ slug });
+
+    if (existingPackage) {
+      return res.status(409).json({
+        success: false,
+        message: "Package slug already exists",
+      });
+    }
+
+    const newPackage = await Package.create({
+      name,
+      slug,
+      description,
+      image,
+      category,
+      pricePerPerson: parsedPrice,
+      minGuests: parsedMinGuests,
+      maxGuests: parsedMaxGuests,
+      menuItems,
+      businessName,
+      managerId: req.user.id,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Package created successfully",
+      package: newPackage,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Update Package
+export const updatePackage = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid package ID",
+      });
+    }
+
+    const packageData = await Package.findById(id);
+
+    if (!packageData) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      packageData.managerId !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only update your own packages",
+      });
+    }
+
+    const allowedFields = [
+      "name",
+      "slug",
+      "description",
+      "image",
+      "category",
+      "pricePerPerson",
+      "minGuests",
+      "maxGuests",
+      "menuItems",
+      "businessName",
+      "isAvailable",
+      "isFeatured",
+    ];
+
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (updates.category) {
+      if (
+        !mongoose.Types.ObjectId.isValid(updates.category) ||
+        !(await Category.exists({
+          _id: updates.category,
+          isActive: true,
+        }))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid or inactive category",
+        });
+      }
+    }
+
+    if (updates.pricePerPerson !== undefined) {
+      updates.pricePerPerson = Number(updates.pricePerPerson);
+
+      if (
+        !Number.isFinite(updates.pricePerPerson) ||
+        updates.pricePerPerson <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid package price",
+        });
+      }
+    }
+
+    if (updates.minGuests !== undefined) {
+      updates.minGuests = Number(updates.minGuests);
+
+      if (!Number.isInteger(updates.minGuests) || updates.minGuests < 1) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid minimum guest count",
+        });
+      }
+    }
+
+    if (updates.maxGuests !== undefined) {
+      updates.maxGuests = Number(updates.maxGuests);
+
+      if (
+        !Number.isInteger(updates.maxGuests) ||
+        updates.maxGuests < 1 ||
+        updates.maxGuests < (updates.minGuests ?? packageData.minGuests)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid maximum guest count",
+        });
+      }
+    }
+
+    if (updates.slug) {
+      const duplicateSlug = await Package.findOne({
+        slug: updates.slug,
+        _id: { $ne: id },
+      });
+
+      if (duplicateSlug) {
+        return res.status(409).json({
+          success: false,
+          message: "Package slug already exists",
+        });
+      }
+    }
+
+    Object.assign(packageData, updates);
+
+    await packageData.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Package updated successfully",
+      package: packageData,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Delete Package (Soft Delete)
+export const deletePackage = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid package ID",
+      });
+    }
+
+    const packageData = await Package.findById(id);
+
+    if (!packageData) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      packageData.managerId !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only delete your own packages",
+      });
+    }
+
+    packageData.isAvailable = false;
+    await packageData.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Package deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
