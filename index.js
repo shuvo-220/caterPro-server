@@ -1,8 +1,12 @@
-require("dotenv").config();
+import "dotenv/config";
 
-const express = require("express");
-const cors = require("cors");
-const connectDB = require("./config/db");
+import express from "express";
+import cors from "cors";
+import { toNodeHandler } from "better-auth/node";
+
+import connectDB from "./config/db.js";
+import { connectMongoClient } from "./config/mongoClient.js";
+import { auth } from "./auth.js";
 
 const app = express();
 
@@ -12,6 +16,9 @@ app.use(
     credentials: true,
   })
 );
+
+// Better Auth handler must come before express.json()
+app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -28,6 +35,7 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
+    await connectMongoClient();
 
     app.listen(PORT, () => {
       console.log(`CaterPro Server running on port ${PORT}`);
@@ -39,3 +47,5 @@ const startServer = async () => {
 };
 
 startServer();
+
+
