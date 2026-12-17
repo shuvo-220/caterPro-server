@@ -8,6 +8,9 @@ import connectDB from "./config/db.js";
 import { connectMongoClient } from "./config/mongoClient.js";
 import { auth } from "./auth.js";
 
+import verifyToken from "./middlewares/verifyToken.js";
+import verifyRole from "./middlewares/verifyRole.js";
+
 const app = express();
 
 app.use(
@@ -29,6 +32,29 @@ app.get("/", (req, res) => {
     message: "Welcome to CaterPro API",
   });
 });
+
+
+
+app.get("/api/test-protected", verifyToken, (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Protected API Access Successful",
+    user: req.user,
+  });
+});
+
+app.get(
+  "/api/test-admin",
+  verifyToken,
+  verifyRole("admin"),
+  (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "Admin Access Successful",
+    });
+  }
+);
+
 
 const PORT = process.env.PORT || 5000;
 
