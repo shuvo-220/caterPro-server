@@ -16,6 +16,9 @@ import packageRoutes from "./routes/packageRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
+import imageRoutes from "./routes/imageRoutes.js";
 
 import { stripeWebhook } from "./controllers/paymentController.js";
 
@@ -37,7 +40,7 @@ app.post(
 // ========================================
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/", (req, res) => {
@@ -52,6 +55,9 @@ app.use("/api/packages", packageRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/ai", aiRoutes);
+app.use("/api/reviews", reviewRoutes);
+app.use("/api/images", imageRoutes);
 
 
 app.get("/api/test-protected", verifyToken, (req, res) => {
