@@ -15,6 +15,7 @@ import categoryRoutes from "./routes/categoryRoutes.js";
 import packageRoutes from "./routes/packageRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
 
 import { stripeWebhook } from "./controllers/paymentController.js";
 
@@ -50,6 +51,7 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/packages", packageRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/users", userRoutes);
 
 
 app.get("/api/test-protected", verifyToken, (req, res) => {

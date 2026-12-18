@@ -3,7 +3,7 @@ import stripe from "../config/stripe.js";
 import Booking from "../models/Booking.js";
 import Transaction from "../models/Transaction.js";
 
-// Create Stripe Checkout Session
+
 export const createCheckoutSession = async (req, res) => {
   try {
     const { bookingId } = req.body;
@@ -41,7 +41,7 @@ export const createCheckoutSession = async (req, res) => {
       });
     }
 
-    // Reuse an existing open Checkout Session
+    // Reuse existing open Checkout Session
     const existingTransaction = await Transaction.findOne({
       bookingId: booking._id,
       paymentStatus: "Pending",
@@ -60,6 +60,7 @@ export const createCheckoutSession = async (req, res) => {
             success: true,
             message: "Existing checkout session retrieved",
             checkoutUrl: existingSession.url,
+            sessionId: existingSession.id,
           });
         }
 
@@ -77,7 +78,6 @@ export const createCheckoutSession = async (req, res) => {
       }
     }
 
-    // Calculate payment from database
     const amountInPaisa = Math.round(booking.totalAmount * 100);
 
     if (!Number.isSafeInteger(amountInPaisa) || amountInPaisa < 1) {
@@ -91,11 +91,8 @@ export const createCheckoutSession = async (req, res) => {
       process.env.STRIPE_CURRENCY || "bdt"
     ).toLowerCase();
 
-    // Create Stripe Checkout Session
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-
-      payment_method_types: ["card"],
 
       line_items: [
         {
@@ -112,7 +109,6 @@ export const createCheckoutSession = async (req, res) => {
       ],
 
       customer_email: booking.customerEmail,
-
       client_reference_id: booking._id.toString(),
 
       metadata: {
@@ -121,11 +117,9 @@ export const createCheckoutSession = async (req, res) => {
       },
 
       success_url: `${process.env.CLIENT_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-
       cancel_url: `${process.env.CLIENT_URL}/payment/cancel`,
     });
 
-    // Save pending transaction
     await Transaction.create({
       bookingId: booking._id,
       customerId: booking.customerId,
@@ -136,16 +130,16 @@ export const createCheckoutSession = async (req, res) => {
       paymentMethod: "Stripe",
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Checkout session created successfully",
       checkoutUrl: session.url,
       sessionId: session.id,
     });
   } catch (error) {
-    console.error("Stripe Checkout Error:", error.message);
+    console.error("Stripe Checkout Error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to create payment session",
     });
@@ -153,12 +147,15 @@ export const createCheckoutSession = async (req, res) => {
 };
 
 
+// ========================================
 // Stripe Webhook
+// ========================================
 export const stripeWebhook = async (req, res) => {
   const signature = req.headers["stripe-signature"];
 
   let event;
 
+  // Verify Stripe signature
   try {
     event = stripe.webhooks.constructEvent(
       req.body,
@@ -173,10 +170,22 @@ export const stripeWebhook = async (req, res) => {
     );
   }
 
+  console.log("Stripe Webhook Received:", event.type);
+
   try {
-    // Successful payment
+    // ========================================
+    // Successful Payment
+    // ========================================
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
+
+      console.log("Checkout Session:", {
+        sessionId: session.id,
+        paymentStatus: session.payment_status,
+        amountTotal: session.amount_total,
+        currency: session.currency,
+        metadata: session.metadata,
+      });
 
       if (session.payment_status !== "paid") {
         return res.status(200).json({
@@ -188,17 +197,32 @@ export const stripeWebhook = async (req, res) => {
       const bookingId = session.metadata?.bookingId;
       const customerId = session.metadata?.customerId;
 
-      if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+      if (
+        !bookingId ||
+        !customerId ||
+        !mongoose.Types.ObjectId.isValid(bookingId)
+      ) {
+        console.error("Invalid payment metadata");
+
         return res.status(400).json({
           received: false,
-          message: "Invalid booking reference",
+          message: "Invalid payment metadata",
         });
       }
 
+      // Find transaction
       const transaction = await Transaction.findOne({
         stripeSessionId: session.id,
+        bookingId: new mongoose.Types.ObjectId(bookingId),
+        customerId: customerId,
+      });
+
+      console.log("Transaction Debug:", {
+        sessionId: session.id,
         bookingId,
         customerId,
+        transactionFound: !!transaction,
+        transactionStatus: transaction?.paymentStatus,
       });
 
       if (!transaction) {
@@ -208,7 +232,7 @@ export const stripeWebhook = async (req, res) => {
         });
       }
 
-      // Idempotency: avoid duplicate processing
+      // Idempotency
       if (transaction.paymentStatus === "Paid") {
         return res.status(200).json({
           received: true,
@@ -229,39 +253,68 @@ export const stripeWebhook = async (req, res) => {
         booking.totalAmount * 100
       );
 
-      // Verify payment details
+      const actualAmount = session.amount_total;
+      const expectedCurrency = transaction.currency.toLowerCase();
+
+      console.log("Payment Verification:", {
+        expectedAmount,
+        actualAmount,
+        expectedCurrency,
+        actualCurrency: session.currency,
+        bookingCustomerId: booking.customerId,
+        stripeCustomerId: customerId,
+        bookingStatus: booking.bookingStatus,
+        paymentStatus: booking.paymentStatus,
+      });
+
+      // Verify all payment details
       if (
-        session.amount_total !== expectedAmount ||
-        session.currency !== transaction.currency.toLowerCase() ||
-        booking.customerId !== customerId ||
-        booking.paymentStatus === "Paid" ||
+        actualAmount !== expectedAmount ||
+        session.currency?.toLowerCase() !== expectedCurrency ||
+        booking.customerId.toString() !== customerId.toString() ||
         booking.bookingStatus !== "Completed"
       ) {
+        console.error("Payment verification failed");
+
         return res.status(400).json({
           received: false,
           message: "Payment verification failed",
         });
       }
 
+      // Update payment records
       const paidAt = new Date();
 
       transaction.paymentStatus = "Paid";
+
       transaction.transactionId =
         typeof session.payment_intent === "string"
           ? session.payment_intent
           : session.payment_intent?.id || session.id;
+
       transaction.paidAt = paidAt;
 
       booking.paymentStatus = "Paid";
       booking.paidAt = paidAt;
 
-      await Promise.all([
-        transaction.save(),
-        booking.save(),
-      ]);
+      await transaction.save();
+      await booking.save();
+
+      console.log("Payment Successfully Updated:", {
+        bookingId: booking._id.toString(),
+        transactionId: transaction._id.toString(),
+        paymentStatus: "Paid",
+      });
+
+      return res.status(200).json({
+        received: true,
+        message: "Payment successfully verified and updated",
+      });
     }
 
+    // ========================================
     // Expired Checkout Session
+    // ========================================
     if (event.type === "checkout.session.expired") {
       const session = event.data.object;
 
@@ -276,6 +329,8 @@ export const stripeWebhook = async (req, res) => {
           },
         }
       );
+
+      console.log("Checkout Session Expired:", session.id);
     }
 
     return res.status(200).json({
@@ -292,7 +347,9 @@ export const stripeWebhook = async (req, res) => {
 };
 
 
+// ========================================
 // Get Payment History
+// ========================================
 export const getPaymentHistory = async (req, res) => {
   try {
     let query = {};
@@ -309,7 +366,6 @@ export const getPaymentHistory = async (req, res) => {
       };
     }
 
-    // Admin can see all transactions
     const transactions = await Transaction.find(query)
       .populate({
         path: "bookingId",
@@ -317,13 +373,15 @@ export const getPaymentHistory = async (req, res) => {
       })
       .sort({ createdAt: -1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: transactions.length,
       transactions,
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Payment History Error:", error);
+
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
