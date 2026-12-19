@@ -4,6 +4,7 @@ import {
   getAllUsers,
   updateUserRole,
   updateManagerStatus,
+  updateOwnProfile,
 } from "../controllers/userController.js";
 
 import verifyToken from "../middlewares/verifyToken.js";
@@ -11,7 +12,14 @@ import verifyRole from "../middlewares/verifyRole.js";
 
 const router = express.Router();
 
-// All Users
+// Update Own Profile
+router.patch(
+  "/profile",
+  verifyToken,
+  updateOwnProfile
+);
+
+// All Users (Admin Only)
 router.get(
   "/",
   verifyToken,
@@ -19,7 +27,7 @@ router.get(
   getAllUsers
 );
 
-// Update User Role
+// Update User Role (Admin Only)
 router.patch(
   "/:userId/role",
   verifyToken,
@@ -27,7 +35,7 @@ router.patch(
   updateUserRole
 );
 
-// Activate / Deactivate Manager
+// Activate / Deactivate Manager (Admin Only)
 router.patch(
   "/:userId/status",
   verifyToken,

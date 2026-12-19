@@ -192,3 +192,48 @@ export const updateManagerStatus = async (req, res) => {
     });
   }
 };
+
+// Update Own Profile (Customer)
+export const updateOwnProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { name, image } = req.body;
+
+    if (!name?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Name is required",
+      });
+    }
+
+    const result = await userCollection.updateOne(
+      { _id: new ObjectId(userId) },
+      {
+        $set: {
+          name: name.trim(),
+          image: image?.trim() || "",
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+    });
+  } catch (error) {
+    console.error("Update Own Profile Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update profile",
+    });
+  }
+};
