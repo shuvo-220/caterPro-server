@@ -147,9 +147,6 @@ export const createCheckoutSession = async (req, res) => {
 };
 
 
-// ========================================
-// Stripe Webhook
-// ========================================
 export const stripeWebhook = async (req, res) => {
   const signature = req.headers["stripe-signature"];
 
@@ -173,9 +170,7 @@ export const stripeWebhook = async (req, res) => {
   console.log("Stripe Webhook Received:", event.type);
 
   try {
-    // ========================================
-    // Successful Payment
-    // ========================================
+    
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
 
@@ -312,9 +307,6 @@ export const stripeWebhook = async (req, res) => {
       });
     }
 
-    // ========================================
-    // Expired Checkout Session
-    // ========================================
     if (event.type === "checkout.session.expired") {
       const session = event.data.object;
 
@@ -347,9 +339,6 @@ export const stripeWebhook = async (req, res) => {
 };
 
 
-// ========================================
-// Get Payment History
-// ========================================
 export const getPaymentHistory = async (req, res) => {
   try {
     let query = {};
