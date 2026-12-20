@@ -1,7 +1,7 @@
-
 import mongoose from "mongoose";
 import Package from "../models/Package.js";
 import Category from "../models/Category.js";
+import Booking from "../models/Booking.js";
 
 // Get All Available Packages
 export const getPackages = async (req, res) => {
@@ -383,7 +383,7 @@ export const updatePackage = async (req, res) => {
   }
 };
 
-// Delete Package (Soft Delete)
+// Delete Package (Permanent Delete)
 export const deletePackage = async (req, res) => {
   try {
     const { id } = req.params;
@@ -404,6 +404,7 @@ export const deletePackage = async (req, res) => {
       });
     }
 
+    // Manager can delete only their own packages
     if (
       req.user.role !== "admin" &&
       String(packageData.managerId) !== String(req.user.id)
@@ -414,17 +415,32 @@ export const deletePackage = async (req, res) => {
       });
     }
 
-    packageData.isAvailable = false;
-    await packageData.save();
+    // Check existing bookings
+    const existingBooking = await Booking.exists({
+      packageId: packageData._id,
+    });
+
+    if (existingBooking) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This package cannot be deleted because it has existing booking records.",
+      });
+    }
+
+    // Permanently delete package
+    await Package.findByIdAndDelete(id);
 
     res.status(200).json({
       success: true,
-      message: "Package deleted successfully",
+      message: "Package permanently deleted successfully",
     });
   } catch (error) {
+    console.error("Delete Package Error:", error);
+
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to delete package",
     });
   }
 };
