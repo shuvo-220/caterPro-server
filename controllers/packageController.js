@@ -3,7 +3,7 @@ import Package from "../models/Package.js";
 import Category from "../models/Category.js";
 import Booking from "../models/Booking.js";
 
-// Get All Available Packages
+// Get All Available Packages (Public)
 export const getPackages = async (req, res) => {
   try {
     const {
@@ -47,6 +47,78 @@ export const getPackages = async (req, res) => {
 
     const currentPage = Math.max(1, Number(page));
     const pageLimit = Math.min(50, Math.max(1, Number(limit)));
+
+    const sortOption =
+      sort === "low-to-high"
+        ? { pricePerPerson: 1 }
+        : sort === "high-to-low"
+          ? { pricePerPerson: -1 }
+          : { createdAt: -1 };
+
+    const totalPackages = await Package.countDocuments(query);
+
+    const packages = await Package.find(query)
+      .populate("category", "name slug")
+      .sort(sortOption)
+      .skip((currentPage - 1) * pageLimit)
+      .limit(pageLimit);
+
+    res.status(200).json({
+      success: true,
+      totalPackages,
+      totalPages: Math.ceil(totalPackages / pageLimit),
+      currentPage,
+      packages,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Get All Packages For Admin (Available + Unavailable)
+export const getAdminPackages = async (req, res) => {
+  try {
+    const {
+      search,
+      category,
+      status,
+      sort,
+      page = 1,
+      limit = 20,
+    } = req.query;
+
+    const query = {};
+
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: "i" } },
+        { businessName: { $regex: search, $options: "i" } },
+        { slug: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    if (category) {
+      if (!mongoose.Types.ObjectId.isValid(category)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid category ID",
+        });
+      }
+
+      query.category = category;
+    }
+
+    if (status === "available") {
+      query.isAvailable = true;
+    } else if (status === "unavailable") {
+      query.isAvailable = false;
+    }
+
+    const currentPage = Math.max(1, Number(page));
+    const pageLimit = Math.min(100, Math.max(1, Number(limit)));
 
     const sortOption =
       sort === "low-to-high"
@@ -404,7 +476,6 @@ export const deletePackage = async (req, res) => {
       });
     }
 
-    // Manager can delete only their own packages
     if (
       req.user.role !== "admin" &&
       String(packageData.managerId) !== String(req.user.id)
@@ -415,7 +486,6 @@ export const deletePackage = async (req, res) => {
       });
     }
 
-    // Check existing bookings
     const existingBooking = await Booking.exists({
       packageId: packageData._id,
     });
@@ -428,7 +498,6 @@ export const deletePackage = async (req, res) => {
       });
     }
 
-    // Permanently delete package
     await Package.findByIdAndDelete(id);
 
     res.status(200).json({

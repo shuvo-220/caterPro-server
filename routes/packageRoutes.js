@@ -1,7 +1,9 @@
+
 import express from "express";
 
 import {
   getPackages,
+  getAdminPackages,
   getMyPackages,
   getPackageById,
   createPackage,
@@ -14,10 +16,18 @@ import verifyRole from "../middlewares/verifyRole.js";
 
 const router = express.Router();
 
-// Public Routes
+// Public: Get Available Packages
 router.get("/", getPackages);
 
-// Manager's Own Packages
+// Admin: Get All Packages (Available + Unavailable)
+router.get(
+  "/admin/all",
+  verifyToken,
+  verifyRole("admin"),
+  getAdminPackages
+);
+
+// Manager: Get Own Packages
 router.get(
   "/my-packages",
   verifyToken,
@@ -25,10 +35,10 @@ router.get(
   getMyPackages
 );
 
-// Single Package
+// Public: Get Single Package
 router.get("/:id", getPackageById);
 
-// Manager and Admin Routes
+// Manager and Admin: Create Package
 router.post(
   "/",
   verifyToken,
@@ -36,6 +46,7 @@ router.post(
   createPackage
 );
 
+// Manager and Admin: Update Package
 router.put(
   "/:id",
   verifyToken,
@@ -43,6 +54,7 @@ router.put(
   updatePackage
 );
 
+// Manager and Admin: Delete Package
 router.delete(
   "/:id",
   verifyToken,
