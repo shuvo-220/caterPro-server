@@ -1,8 +1,9 @@
+
 import mongoose from "mongoose";
 import Package from "../models/Package.js";
 import Category from "../models/Category.js";
 
-// Get All Packages
+// Get All Available Packages
 export const getPackages = async (req, res) => {
   try {
     const {
@@ -77,6 +78,28 @@ export const getPackages = async (req, res) => {
   }
 };
 
+// Get Manager's Own Packages
+export const getMyPackages = async (req, res) => {
+  try {
+    const packages = await Package.find({
+      managerId: String(req.user.id),
+    })
+      .populate("category", "name slug")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      totalPackages: packages.length,
+      packages,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 // Get Single Package
 export const getPackageById = async (req, res) => {
   try {
@@ -113,7 +136,7 @@ export const getPackageById = async (req, res) => {
   }
 };
 
-// Create Package (Manager Only)
+// Create Package (Manager and Admin)
 export const createPackage = async (req, res) => {
   try {
     const {
@@ -130,13 +153,13 @@ export const createPackage = async (req, res) => {
     } = req.body;
 
     if (
-      !name ||
-      !slug ||
-      !description ||
-      !image ||
+      !name?.trim() ||
+      !slug?.trim() ||
+      !description?.trim() ||
+      !image?.trim() ||
       !category ||
-      !pricePerPerson ||
-      !minGuests
+      pricePerPerson === undefined ||
+      minGuests === undefined
     ) {
       return res.status(400).json({
         success: false,
@@ -176,7 +199,9 @@ export const createPackage = async (req, res) => {
       });
     }
 
-    const existingPackage = await Package.findOne({ slug });
+    const existingPackage = await Package.findOne({
+      slug: slug.trim().toLowerCase(),
+    });
 
     if (existingPackage) {
       return res.status(409).json({
@@ -186,17 +211,17 @@ export const createPackage = async (req, res) => {
     }
 
     const newPackage = await Package.create({
-      name,
-      slug,
-      description,
-      image,
+      name: name.trim(),
+      slug: slug.trim().toLowerCase(),
+      description: description.trim(),
+      image: image.trim(),
       category,
       pricePerPerson: parsedPrice,
       minGuests: parsedMinGuests,
       maxGuests: parsedMaxGuests,
-      menuItems,
-      businessName,
-      managerId: req.user.id,
+      menuItems: Array.isArray(menuItems) ? menuItems : [],
+      businessName: businessName?.trim() || "",
+      managerId: String(req.user.id),
     });
 
     res.status(201).json({
@@ -235,7 +260,7 @@ export const updatePackage = async (req, res) => {
 
     if (
       req.user.role !== "admin" &&
-      packageData.managerId !== req.user.id
+      String(packageData.managerId) !== String(req.user.id)
     ) {
       return res.status(403).json({
         success: false,
@@ -307,21 +332,27 @@ export const updatePackage = async (req, res) => {
     }
 
     if (updates.maxGuests !== undefined) {
-      updates.maxGuests = Number(updates.maxGuests);
+      if (updates.maxGuests === "" || updates.maxGuests === null) {
+        updates.maxGuests = undefined;
+      } else {
+        updates.maxGuests = Number(updates.maxGuests);
 
-      if (
-        !Number.isInteger(updates.maxGuests) ||
-        updates.maxGuests < 1 ||
-        updates.maxGuests < (updates.minGuests ?? packageData.minGuests)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid maximum guest count",
-        });
+        if (
+          !Number.isInteger(updates.maxGuests) ||
+          updates.maxGuests < 1 ||
+          updates.maxGuests < (updates.minGuests ?? packageData.minGuests)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid maximum guest count",
+          });
+        }
       }
     }
 
     if (updates.slug) {
+      updates.slug = updates.slug.trim().toLowerCase();
+
       const duplicateSlug = await Package.findOne({
         slug: updates.slug,
         _id: { $ne: id },
@@ -375,7 +406,7 @@ export const deletePackage = async (req, res) => {
 
     if (
       req.user.role !== "admin" &&
-      packageData.managerId !== req.user.id
+      String(packageData.managerId) !== String(req.user.id)
     ) {
       return res.status(403).json({
         success: false,

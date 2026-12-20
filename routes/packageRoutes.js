@@ -2,6 +2,7 @@ import express from "express";
 
 import {
   getPackages,
+  getMyPackages,
   getPackageById,
   createPackage,
   updatePackage,
@@ -15,6 +16,16 @@ const router = express.Router();
 
 // Public Routes
 router.get("/", getPackages);
+
+// Manager's Own Packages
+router.get(
+  "/my-packages",
+  verifyToken,
+  verifyRole("manager"),
+  getMyPackages
+);
+
+// Single Package
 router.get("/:id", getPackageById);
 
 // Manager and Admin Routes
